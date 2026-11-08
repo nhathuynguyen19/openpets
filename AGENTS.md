@@ -42,37 +42,54 @@ For build-only requests, stop after package inspection; do not ask to install.
 
 ## Approved Main and Linux Release Workflow
 
-Run this workflow only after the user says the feature is approved and
-explicitly asks to commit/push it to `main` and publish a tagged release. Never
-commit, push, tag, or publish merely because implementation or local tests are
-complete.
+The single source of truth for Linux CI and `.deb` releases is
+`.github/workflows/linux.yml`. Do not add a separate Linux release workflow.
+It runs tests and builds/inspects the Debian package on pull requests, pushes to
+`main`, manual dispatches, and `linux-v*` tag pushes. Only a `linux-v*` tag run
+publishes a GitHub Release: `publish-release` depends on the successful
+`test-and-package` job, downloads that job's tested artifact, verifies the tag
+and package metadata, and uploads the `.deb`. The publish job alone has
+`contents: write`; ordinary CI remains read-only. `.github/workflows/release.yml`
+is a separate macOS release workflow, not the Linux release source.
 
-1. Review `git status` and the complete diff. Include only the user-approved
-   feature and release-workflow changes; preserve unrelated or untracked work.
-   Run the relevant project tests and the same Linux/GTK checks required by CI.
-2. Check the actual GitHub Actions workflows before release. Currently
-   `.github/workflows/linux.yml` builds a temporary `.deb` artifact on PRs,
-   pushes to `main`, or manual dispatch; it does not publish a Linux package
-   release. `.github/workflows/release.yml` is tag-triggered but publishes
-   macOS assets only. Do not claim a Linux release is supported until CI has a
-   tag-triggered Linux job that builds the `.deb` from that tag and uploads it
-   to the corresponding GitHub Release.
-3. Add or update that Linux release job as needed, derive the package version
-   from the release tag, and validate its workflow/package configuration before
-   committing. Use a unique version/tag; never overwrite or force-move a
-   published tag.
-4. Commit approved changes with a Conventional Commit message. Push the
-   resulting commit to `origin/main` without force-pushing. Wait for the
-   relevant main-branch CI runs to finish successfully before tagging.
-5. Create and push the approved `vX.Y.Z` tag at the green commit. Wait for the
-   tag-triggered Linux release CI, then verify the GitHub Release contains the
-   expected `.deb` and that its package metadata/version matches the tag.
-6. If CI fails, inspect the failing job/log, fix the root cause, run the
-   relevant checks, commit and push the fix, then repeat the CI/release checks
-   until green. Do not blindly rerun deterministic failures. For transient
-   infrastructure failures, rerun the existing job; if blocked by permissions,
-   unavailable secrets, or an external outage, report the blocker instead of
-   claiming success. Never force-update an existing tag to recover a release.
+Run a release only after the user explicitly approves the feature and asks to
+commit/push it to `main` and publish a tagged release. Never commit, push, tag,
+or publish merely because implementation or local tests are complete.
+
+1. Review `git status` and the complete diff. Include only approved changes and
+   preserve unrelated or untracked work. Run relevant project tests and the
+   Linux/GTK checks used by `linux.yml`.
+2. Check the installed Debian version (when available) and existing Linux
+   releases/tags. Choose a unique Debian-compatible version that sorts newer
+   than the installed package and intended upgrade target. The tag format is
+   `linux-vX.Y.Z` (for example, `linux-v0.1.4`); the workflow strips
+   `linux-v` from a tag and uses the remainder as the `.deb` version for that
+   tag run. Manual dispatch uses its input version and does not publish a
+   release. Never reuse an existing release version or overwrite/force-move a
+   tag.
+3. Confirm `linux.yml` has the tag trigger and conditional publish job, derives
+   the package version from the tag, and verifies the package before publishing.
+   Keep build/test and publish in this workflow; do not create another Linux
+   release workflow. Validate workflow syntax and package configuration.
+4. Commit only the approved changes with a Conventional Commit message and push
+   to `origin/main` without force-pushing. Wait for the Linux workflow run on
+   that exact main commit to finish successfully before creating the release tag.
+5. Create an annotated `linux-vX.Y.Z` tag at the green commit and push it. Wait
+   for the tag-triggered `Linux` workflow; both `test-and-package` and
+   `publish-release` must succeed. A successful build job alone does not mean
+   the release has been published.
+6. Verify the GitHub Release for that exact tag is not a draft and contains the
+   expected asset `openpets_X.Y.Z_all.deb`. Download or inspect the asset and
+   confirm `dpkg-deb -f` reports `Package: openpets`, the exact tag version, and
+   `Architecture: all` before reporting success.
+7. If a workflow fails, inspect its job/log and fix the root cause. For a
+   main-branch failure, commit/push the fix and wait for green CI before tagging.
+   For a tag-run infrastructure failure, rerun that run; do not blindly rerun
+   deterministic failures. Never move an existing tag. If a tag-run code or
+   workflow defect requires a different commit, fix and validate on `main`,
+   then use a new, unused version/tag rather than force-updating the old tag.
+   If blocked by permissions, unavailable secrets, or an external outage,
+   report the blocker instead of claiming success.
 
 This project uses Swift 6.
 
